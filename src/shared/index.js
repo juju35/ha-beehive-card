@@ -6,6 +6,7 @@ import "./overviews.js";
 import "./i18n/tables.js";
 import "./i18n-helpers.js";
 import "./helpers.js";
+import "./zone.js";
 import "./base-card.js";
 import "./mini-cards.js";
 import "./common-styles.js";

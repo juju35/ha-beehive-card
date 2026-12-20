@@ -32,7 +32,7 @@ An illustrated Lovelace card for **beehives**: each hive's weight over the last 
 - **24 h change**: the weight now against the hourly mean of 24 hours ago — green when the hive gains (a nectar flow), amber on a swarm
 - **Key figures**: weight, 24 h change, brood temperature and humidity; tap one to open the sensor's history
 - **Activity of the day**: the hourly means of the entrance counter, the current hour highlighted (hidden without a counter)
-- **Alerts**: a weight loss of `swarm_drop` kg or more in 24 hours (*Orchard lost 1.8 kg in 24 h — possible swarm*), a brood under `brood_min` °C, a hive whose sensors do not answer; one banner per hive during an alert only, a tap selects that hive
+- **Alerts**: a weight loss of `swarm_drop` kg or more in 24 hours (*Orchard lost 1.8 kg in 24 h — possible swarm*), a brood under `brood_min` °C, a hive whose sensors do not answer; one banner per hive during an alert only, a tap selects that hive. A honey harvest (supers taken off) or a hive moved off its scale is a weight loss too and raises the swarm alert for a day: it goes away by itself once 24 hours have passed
 - **Status**: healthy, nectar flow, check a hive, unavailable — the badge's icon and the status pill in its colour
 - **Illustrated header**: one to three Langstroth hives with their brood box, supers (`supers`), metal roof and landing board, on their blocks, a scale under each weighed hive and lavender around them; the bees fly around the hives by day while they are active, and are inside at night (the dark theme); a hive needing a look carries an amber mark
 - **Auto-discovery**: with `area`, one hive per device holding a weight sensor in that area, with that device's temperature, humidity and activity sensors; without anything set, the devices whose weight sensor is named like a hive
@@ -131,7 +131,7 @@ area: apiary
 | `area` | string | | Both: finds the hives in this area (one hive per device holding a weight sensor) |
 | `outside` | string | | Both: the outside temperature, in the subtitle |
 | `swarm_drop` | number | `1.5` | Both: the weight loss in 24 hours (kg) that raises the swarm alert |
-| `brood_min` | number | `32` | Both: under this brood temperature (°C), the brood is too cold |
+| `brood_min` | number | `32` | Both: under this brood temperature (°C, also with a °F sensor), the brood is too cold |
 | `title` | string | `Beehives` | Card title |
 | `show_title` | boolean | `true` | Both: show the title |
 | `show_subtitle` | boolean | `true` | Both: the number of hives and the outside temperature (one hive: its weight and change) |

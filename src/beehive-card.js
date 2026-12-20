@@ -28,6 +28,9 @@ const bhNum = (st) => {
 };
 
 // A weight in kilograms, whatever its unit (kg, g, lb).
+// A temperature sensor's unit: °F for a Fahrenheit sensor, else °C.
+const bhDeg = (st) => (/°?\s*F$/i.test(String(st?.attributes?.unit_of_measurement ?? "").trim()) ? "°F" : "°C");
+
 const bhKg = (v, unit) => {
   if (v == null) return null;
   const k = { kg: 1, g: 0.001, lb: 0.4536 }[String(unit || "kg").trim()];
@@ -242,12 +245,9 @@ class BeehiveCard extends RcCard {
     if (!h?.callWS || (!weights.length && !acts.length) || this._busy) return;
     this._busy = true;
     const now = Date.now();
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - 30);
-    const midnight = new Date(now);
-    midnight.setHours(0, 0, 0, 0);
-    const from = Math.min(midnight.getTime(), now - 25 * BH_HOUR);
+    const tz = rcZone(h);
+    const start = new Date(rcDayStart(now, tz, -30));
+    const from = Math.min(rcDayStart(now, tz), now - 25 * BH_HOUR);
     const key = [...weights, ...acts].join("|");
     const ask = (ids, startTime, period) =>
       ids.length
@@ -258,7 +258,7 @@ class BeehiveCard extends RcCard {
       const read = (r, sid) => (r?.[sid] || []).map((x) => ({ start: typeof x.start === "number" ? x.start : new Date(x.start).getTime(), mean: Number(x.mean) })).filter((x) => Number.isFinite(x.mean));
       this._ws = {
         key,
-        day: new Date(now).toDateString(),
+        day: rcDayStart(now, tz),
         daily: Object.fromEntries(weights.map((sid) => [sid, read(daily, sid)])),
         hourly: Object.fromEntries([...weights, ...acts].map((sid) => [sid, read(hourly, sid)])),
       };
@@ -289,7 +289,7 @@ class BeehiveCard extends RcCard {
 
   _date(t) {
     try {
-      return bhIntl(Intl.DateTimeFormat, this._lang(), { month: "short", day: "numeric" }).format(new Date(t));
+      return bhIntl(Intl.DateTimeFormat, this._lang(), { month: "short", day: "numeric", timeZone: rcZone(this._hass) }).format(new Date(t));
     } catch {
       return new Date(t).toDateString();
     }
@@ -304,14 +304,18 @@ class BeehiveCard extends RcCard {
     const ws = this._ws;
     const key = [...confs.map((x) => x.weight).filter(Boolean), ...confs.map((x) => x.activity).filter(Boolean)].join("|");
     // Fetched at first, every BH_REFRESH, and on a new day or new sensors.
-    if (key && h.callWS && !this._busy && (!ws || ws.key !== key || ws.day !== new Date(now).toDateString())) this._fetch();
+    if (key && h.callWS && !this._busy && (!ws || ws.key !== key || ws.day !== rcDayStart(now, rcZone(h)))) this._fetch();
     const fresh = ws && ws.key === key ? ws : null;
     const drop = Math.max(0.1, Number(c.swarm_drop) || 1.5);
     const broodMin = Number.isFinite(Number(c.brood_min)) ? Number(c.brood_min) : 32;
     const hives = confs.map((x, i) => {
       const wst = x.weight ? h.states[x.weight] : undefined;
       const weight = bhKg(bhNum(wst), wst?.attributes?.unit_of_measurement);
-      const temp = bhNum(x.temperature ? h.states[x.temperature] : undefined);
+      const tst = x.temperature ? h.states[x.temperature] : undefined;
+      const temp = bhNum(tst);
+      // The brood's temperature in the sensor's unit; compared with brood_min (°C) in °C.
+      const tempUnit = bhDeg(tst);
+      const tempC = temp != null && tempUnit === "°F" ? ((temp - 32) * 5) / 9 : temp;
       const hum = bhNum(x.humidity ? h.states[x.humidity] : undefined);
       const unit = wst?.attributes?.unit_of_measurement;
       const days = (fresh?.daily?.[x.weight] || []).map((r) => ({ t: r.start, v: bhKg(r.mean, unit) }));
@@ -323,17 +327,16 @@ class BeehiveCard extends RcCard {
         const past = hours.reduce((a, b) => (Math.abs(b.start - target) < Math.abs(a.start - target) ? b : a));
         if (Math.abs(past.start - target) <= 3 * BH_HOUR) delta = weight - bhKg(past.mean, unit);
       }
-      const midnight = new Date(now);
-      midnight.setHours(0, 0, 0, 0);
-      const actRows = x.activity ? (fresh?.hourly?.[x.activity] || []).filter((r) => r.start >= midnight.getTime()) : [];
-      const activity = x.activity ? Array.from({ length: 24 }, (_, k) => actRows.find((r) => new Date(r.start).getHours() === k)?.mean ?? 0) : null;
+      const tz = rcZone(h);
+      const actRows = x.activity ? (fresh?.hourly?.[x.activity] || []).filter((r) => r.start >= rcDayStart(now, tz)) : [];
+      const activity = x.activity ? Array.from({ length: 24 }, (_, k) => actRows.find((r) => rcParts(r.start, tz).h === k)?.mean ?? 0) : null;
       const act = bhNum(x.activity ? h.states[x.activity] : undefined);
       const ids = [x.weight, x.temperature, x.humidity].filter(Boolean);
       const offline = ids.length > 0 && ids.every((id) => bhNum(h.states[id]) == null);
       let alert = null;
       if (offline) alert = "offline";
       else if (delta != null && delta <= -drop) alert = "swarm";
-      else if (temp != null && temp < broodMin) alert = "brood_cold";
+      else if (tempC != null && tempC < broodMin) alert = "brood_cold";
       return {
         i,
         name: x.name || this._t("hive_n", { n: this._fmt(i + 1, 0) }),
@@ -345,6 +348,7 @@ class BeehiveCard extends RcCard {
         weighed: !!x.weight,
         weight,
         temp,
+        tempUnit,
         hum,
         act,
         delta,
@@ -362,9 +366,10 @@ class BeehiveCard extends RcCard {
     else state = "ok";
     // Until a hive pill is tapped, the first hive needing a look is shown.
     if (!this._picked || this._sel == null || this._sel >= hives.length) this._sel = alerts[0]?.i ?? 0;
-    const outside = bhNum(c.outside ? h.states[c.outside] : undefined);
+    const outSt = c.outside ? h.states[c.outside] : undefined;
+    const outside = bhNum(outSt);
     const total = hives.some((x) => x.weight != null) ? hives.reduce((s, x) => s + (x.weight ?? 0), 0) : null;
-    return { state, hives, alerts, sel: hives[this._sel], outside, outsideId: c.outside || null, total, now, bees: hives.some((x) => x.alert !== "offline" && (x.act == null || x.act > 0)) };
+    return { state, hives, alerts, sel: hives[this._sel], outside, outsideUnit: bhDeg(outSt), outsideId: c.outside || null, total, now, bees: hives.some((x) => x.alert !== "offline" && (x.act == null || x.act > 0)) };
   }
 
   _dark() {
@@ -433,7 +438,7 @@ class BeehiveCard extends RcCard {
   // "2 hives · 14 °C outside", or for one hive its weight and change.
   _sub(m) {
     if (m.state === "none" || m.state === "offline") return "";
-    const out = m.outside != null ? `<span class="sq"> · ${rcEsc(this._t("outside", { v: `${this._fmt(m.outside, 0)} °C` }))}</span>` : "";
+    const out = m.outside != null ? `<span class="sq"> · ${rcEsc(this._t("outside", { v: `${this._fmt(m.outside, 0)} ${m.outsideUnit}` }))}</span>` : "";
     if (m.hives.length === 1) {
       const x = m.hives[0];
       return `${rcEsc(this._kg(x.weight))}${x.delta != null ? `<span class="sq"> · ${rcEsc(this._t("d24", { v: this._delta(x.delta) }))}</span>` : out}`;
@@ -447,7 +452,7 @@ class BeehiveCard extends RcCard {
       .map((x) => {
         const [text, sub] = {
           swarm: [this._t("al_swarm", { name: x.name, v: `${this._fmt(Math.abs(x.delta), 1)} kg` }), this._t("al_swarm_sub")],
-          brood_cold: [this._t("al_cold", { name: x.name, v: `${this._fmt(x.temp, 1)} °C` }), this._t("al_cold_sub")],
+          brood_cold: [this._t("al_cold", { name: x.name, v: `${this._fmt(x.temp, 1)} ${x.tempUnit}` }), this._t("al_cold_sub")],
           offline: [this._t("al_offline", { name: x.name }), this._t("al_offline_sub")],
         }[x.alert];
         return `<button class="al a-${x.alert}" data-sel="${x.i}"><span class="ai"><ha-icon icon="mdi:beehive-outline"></ha-icon></span><span class="at"><b>${rcEsc(text)}</b><span>${rcEsc(sub)}</span></span></button>`;
@@ -481,7 +486,7 @@ class BeehiveCard extends RcCard {
     const x = m.sel;
     const fig = (label, value, id, cls = "") => `<button class="xt${cls}"${id ? ` data-id="${rcEsc(id)}"` : ""}><span class="xl">${rcEsc(this._t(label))}</span><span class="xv">${rcEsc(value)}</span></button>`;
     const dcls = x.delta == null ? "" : x.alert === "swarm" ? " bad" : x.delta > BH_FLOW ? " good" : "";
-    return `<div class="tiles">${fig("f_weight", this._kg(x.weight), x.weightId)}${fig("f_24h", this._delta(x.delta), x.weightId, dcls)}${fig("f_brood", x.temp == null ? "—" : `${this._fmt(x.temp, 1)} °C`, x.tempId, x.alert === "brood_cold" ? " bad" : "")}${fig("f_humidity", x.hum == null ? "—" : `${this._fmt(x.hum, 0)} %`, x.humId)}</div>`;
+    return `<div class="tiles">${fig("f_weight", this._kg(x.weight), x.weightId)}${fig("f_24h", this._delta(x.delta), x.weightId, dcls)}${fig("f_brood", x.temp == null ? "—" : `${this._fmt(x.temp, 1)} ${x.tempUnit}`, x.tempId, x.alert === "brood_cold" ? " bad" : "")}${fig("f_humidity", x.hum == null ? "—" : `${this._fmt(x.hum, 0)} %`, x.humId)}</div>`;
   }
 
   // The bees' activity of the day: the hourly means, the current hour highlighted.
@@ -489,7 +494,7 @@ class BeehiveCard extends RcCard {
     const x = m.sel;
     if (this._config.show_activity === false || !x.activity) return "";
     const max = Math.max(...x.activity, 0.001);
-    const hour = new Date(m.now).getHours();
+    const hour = rcParts(m.now, rcZone(this._hass)).h;
     const bars = x.activity.map((v, k) => `<span class="ab${k === hour ? " now" : ""}" style="height:${Math.max(3, Math.round((v / max) * 40))}px" title="${String(k).padStart(2, "0")}:00 · ${rcEsc(this._fmt(v, 0))}"></span>`).join("");
     return `<div class="box ac"><div class="rh"><span>${rcEsc(this._t("activity_today"))}</span>${x.act != null ? `<span>${rcEsc(this._t("per_hour", { v: this._fmt(x.act, 0) }))}</span>` : ""}</div><button class="abs" data-id="${rcEsc(x.actId)}">${bars}</button><div class="cl"><span>00:00</span><span>12:00</span><span>23:00</span></div></div>`;
   }
@@ -497,7 +502,7 @@ class BeehiveCard extends RcCard {
   _draw(m) {
     const c = this._config;
     const status = this._status(m);
-    const parts = [m.state, m.hives.map((x) => [x.name, x.weight, x.temp, x.hum, x.act, x.delta, x.alert, x.days, x.activity, x.supers]), m.outside, this._sel, new Date(m.now).getHours(), this._night(), this._dark()];
+    const parts = [m.state, m.hives.map((x) => [x.name, x.weight, x.temp, x.hum, x.act, x.delta, x.alert, x.days, x.activity, x.supers]), m.outside, this._sel, rcParts(m.now, rcZone(this._hass)).h, this._night(), this._dark()];
     if (!this._changed(parts)) return;
     const sub = this._sub(m);
     const subHtml = c.show_subtitle !== false && sub ? `<div class="subt">${sub}</div>` : "";

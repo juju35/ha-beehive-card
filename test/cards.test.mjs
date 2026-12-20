@@ -113,6 +113,19 @@ test("a cold brood and a hive that does not answer", async () => {
   assert.equal(none._collect().state, "offline");
 });
 
+test("a °F brood sensor: shown in °F, compared with brood_min in °C", async () => {
+  const h = makeHass({ now: NOW });
+  const st = h.states["sensor.orchard_temperature"];
+  // 93.2 °F is 34 °C: a warm brood; 84.2 °F is 29 °C: too cold.
+  h.states["sensor.orchard_temperature"] = { ...st, state: "93.2", attributes: { ...st.attributes, unit_of_measurement: "°F" } };
+  const warm = await make("beehive-card", HIVES, h);
+  assert.notEqual(warm._collect().hives[1].alert, "brood_cold");
+  h.states["sensor.orchard_temperature"] = { ...st, state: "84.2", attributes: { ...st.attributes, unit_of_measurement: "°F" } };
+  const cold = await make("beehive-card", HIVES, h);
+  assert.equal(cold._collect().hives[1].alert, "brood_cold");
+  assert.match(html(cold), /84\.2 °F/);
+});
+
 test("one hive from the flat options, and an empty card that says what to set", async () => {
   const card = await make("beehive-card", { weight: "sensor.lavender_weight", temperature: "sensor.lavender_temperature" });
   assert.match(html(card), /42\.6 kg/);
