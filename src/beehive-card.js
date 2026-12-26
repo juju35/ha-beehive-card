@@ -709,8 +709,7 @@ class BeehiveMiniCard extends rcMini(BeehiveCard, "beehive-mini-card", "") {
     }
     const c = this._config;
     if (c.illustration !== false)
-      this.shadowRoot.innerHTML = `<style>${RC_BASE_STYLES}${this.constructor.styles}</style>
-      <ha-card class="lvl-${m.state} bn${this._dark() ? " dk" : ""}">${this._banner(m, chips ? `<div class="rs">${chips}</div>` : "", m.state === "none" ? "" : status)}</ha-card>`;
+      this._fill(`lvl-${m.state} bn${this._dark() ? " dk" : ""}`, this._banner(m, chips ? `<div class="rs">${chips}</div>` : "", m.state === "none" ? "" : status));
     else this._paintMini({ level: m.state, icon: BH_ICON, status: m.state === "none" ? "" : status, chips, cls: this._dark() ? " dk" : "", bindChips: false, title: c.title || this._t("title") });
     const root = this.shadowRoot;
     if (c.illustration !== false && c.navigation_path) rcBindNav(root.querySelector(".head"), c.navigation_path);
