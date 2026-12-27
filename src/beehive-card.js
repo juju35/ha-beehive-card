@@ -515,12 +515,10 @@ class BeehiveCard extends RcCard {
           </div>`;
     const dk = this._dark() ? " dk" : "";
     if (m.state === "none" || m.state === "offline") {
-      this._paint(m.state, `${head}${m.state === "offline" ? this._alerts(m) : `<div class="box hint">${rcEsc(this._t("no_hive"))}</div>`}`, "", dk);
-      this._fitPill();
+      if (this._paint(m.state, `${head}${m.state === "offline" ? this._alerts(m) : `<div class="box hint">${rcEsc(this._t("no_hive"))}</div>`}`, "", dk)) this._fitPill();
       return;
     }
-    this._paint(m.state, head + this._alerts(m) + this._weight(m) + this._figures(m) + this._activity(m), "", dk);
-    this._fitPill();
+    if (this._paint(m.state, head + this._alerts(m) + this._weight(m) + this._figures(m) + this._activity(m), "", dk)) this._fitPill();
   }
 
   _bindAfter(root) {
@@ -708,9 +706,10 @@ class BeehiveMiniCard extends rcMini(BeehiveCard, "beehive-mini-card", "") {
         .join("");
     }
     const c = this._config;
-    if (c.illustration !== false)
-      this._fill(`lvl-${m.state} bn${this._dark() ? " dk" : ""}`, this._banner(m, chips ? `<div class="rs">${chips}</div>` : "", m.state === "none" ? "" : status));
-    else this._paintMini({ level: m.state, icon: BH_ICON, status: m.state === "none" ? "" : status, chips, cls: this._dark() ? " dk" : "", bindChips: false, title: c.title || this._t("title") });
+    const drawn = c.illustration !== false
+      ? this._fill(`lvl-${m.state} bn${this._dark() ? " dk" : ""}`, this._banner(m, chips ? `<div class="rs">${chips}</div>` : "", m.state === "none" ? "" : status))
+      : this._paintMini({ level: m.state, icon: BH_ICON, status: m.state === "none" ? "" : status, chips, cls: this._dark() ? " dk" : "", bindChips: false, title: c.title || this._t("title") });
+    if (!drawn) return;
     const root = this.shadowRoot;
     if (c.illustration !== false && c.navigation_path) rcBindNav(root.querySelector(".head"), c.navigation_path);
     for (const el of root.querySelectorAll(".r[data-id]")) if (el.dataset.id) el.addEventListener("click", () => rcMoreInfo(this, el.dataset.id));
