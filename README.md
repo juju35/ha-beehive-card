@@ -12,6 +12,9 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/juju35/ha-beehive-card/main/images/icon.svg" alt="Beehive Card" width="120"></p>
 
+<p align="center">💛 <b>Free and open source.</b> Support my work with a coffee or a <a href="https://github.com/juju35/ha-beehive-card">star on GitHub ⭐</a><br>
+<a href="https://buymeacoffee.com/julienstep9"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="36"></a></p>
+
 An illustrated Lovelace card for **beehives**: each hive's weight over the last 30 days and its change in 24 hours, the brood temperature, the humidity and the bees' activity of the day, with an alert when a hive needs a look — a sudden weight loss (a possible swarm), a brood too cold, a sensor that does not answer.
 
 [![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=juju35&repository=ha-beehive-card&category=plugin)
