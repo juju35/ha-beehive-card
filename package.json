@@ -1,6 +1,6 @@
 {
   "name": "ha-beehive-card",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Lovelace card for Home Assistant beehives: hive weight, temperature, humidity and activity trends, with swarm and honey-flow alerts.",
   "repository": {
     "type": "git",
